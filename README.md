@@ -29,6 +29,71 @@ commit *without* triggering a build, for example if you were to only edit this
 documentation, then if you add **[ci skip]** somewhere in your commit message, 
 no workflow run will be started for that commit.
 
+### Docker
+
+The 64-bit Linux VMs (squeak.cog.spur) for x86_64 and ARM64 are also published
+as a headless Docker image, `ghcr.io/opensmalltalk/vm`, with these tags:
+
+- `latest`: the latest release. Release 202606270913 is for x86_64 only; on ARM64
+  use `edge` until the next one.
+- `edge`: the latest build.
+- `YYYYMMDDHHMM`: each release, and some release candidates.
+
+Its entry point is the VM, so arguments are those of the VM:
+
+```bash
+docker run --rm -v "$PWD":/work ghcr.io/opensmalltalk/vm Squeak.image script.st
+```
+
+#### Building an image on top of it
+
+A distribution can build its own image on top of it:
+
+```dockerfile
+FROM ghcr.io/opensmalltalk/vm:latest
+
+COPY Squeak.image Squeak.changes SqueakV60.sources /opt/myapp/
+
+ENTRYPOINT ["tini", "--", "/opt/osvm/squeak", "-vm-display-null", "-vm-sound-null", "/opt/myapp/Squeak.image"]
+```
+
+To load code into it when building, run a script that saves the image in a
+previous stage and copy the result:
+
+```dockerfile
+FROM ghcr.io/opensmalltalk/vm:latest AS load
+
+COPY Squeak.image Squeak.changes SqueakV60.sources load.st /opt/myapp/
+RUN /opt/osvm/squeak -vm-display-null -vm-sound-null /opt/myapp/Squeak.image /opt/myapp/load.st
+
+
+FROM ghcr.io/opensmalltalk/vm:latest
+
+COPY --from=load /opt/myapp /opt/myapp
+
+ENTRYPOINT ["tini", "--", "/opt/osvm/squeak", "-vm-display-null", "-vm-sound-null", "/opt/myapp/Squeak.image"]
+```
+
+With such an image, VM options can be set through the environment variables the
+VM reads (`SQUEAK_MEMORY`, `SQUEAK_PLUGINS`, `SQUEAK_ENCODING`, `SQUEAK_TEXTENC`,
+`SQUEAK_PATHENC`, `SQUEAK_NOEVENTS`), or with `--entrypoint` and the whole command.
+
+#### Heartbeat thread priority
+
+The VM warns on startup that it could not raise the priority of its heartbeat
+thread. To allow it, run the container with `--ulimit rtprio=2:2`, or in Docker
+Compose:
+
+```yaml
+    ulimits:
+      rtprio:
+        soft: 2
+        hard: 2
+```
+
+How and when the images are built, and how to fix one already published, is
+described in [deploy/docker/README.md](deploy/docker/README.md).
+
 ### Important notice for Developers:
 We rely on source file substitutions in the src tree, specifically,
 any sq*SCCSVersion.h files anywhere in the tree are processed to replace
