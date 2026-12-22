@@ -1,0 +1,15 @@
+#!/bin/sh
+# Runs the VM headless. It is the entry point of the image, and the command
+# for images built on top of it (see README.md).
+
+# Without -vm-display-null the VM tries the framebuffer and exits; without
+# -vm-sound-null it reports PulseAudio errors.
+set -- /opt/osvm/squeak -vm-display-null -vm-sound-null "$@"
+
+# tini is for PID 1 (see the Dockerfile). Elsewhere, such as in a RUN step, it
+# would only warn that it is not PID 1.
+if [ $$ -eq 1 ]; then
+	set -- tini -- "$@"
+fi
+
+exec "$@"

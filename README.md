@@ -29,6 +29,12 @@ commit *without* triggering a build, for example if you were to only edit this
 documentation, then if you add **[ci skip]** somewhere in your commit message, 
 no workflow run will be started for that commit.
 
+### Docker
+
+The 64-bit Linux VMs (squeak.cog.spur) for x86_64 and ARM64 are also published
+as a headless Docker image, `ghcr.io/opensmalltalk/vm`. See
+[deploy/docker/README.md](deploy/docker/README.md).
+
 ### Important notice for Developers:
 We rely on source file substitutions in the src tree, specifically,
 any sq*SCCSVersion.h files anywhere in the tree are processed to replace

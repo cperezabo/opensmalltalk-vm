@@ -1,0 +1,83 @@
+name: Build Docker image
+
+# Builds the image of deploy/docker for x86_64 and ARM64, with the Linux VMs of
+# a release, and publishes it as ghcr.io/opensmalltalk/vm.
+#
+# When it runs                                    VMs taken from   Publishes
+# Pull request to Cog that changes the image      latest-build     nothing, builds and tests
+# The Linux builds of a push to Cog finish        latest-build     :latest
+# A release is published                          its tag          :<tag>
+# By hand, with the tag of a release or           that tag         :<tag>
+#   release candidate
+
+on:
+  pull_request: # Build and test, do not publish.
+    branches:
+      - Cog
+    paths:
+      - '.github/workflows/docker.yml'
+      - 'deploy/docker/**'
+  workflow_run: # New VM builds, also after changes to deploy/docker.
+    workflows:
+      - 'Build for Linux (x86)'
+      - 'Build for Linux (ARMv8)'
+    types:
+      - completed
+    branches:
+      - Cog
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Build image for release or release candidate with tag (after its Linux builds finished)"
+        required: true
+        default: YYYYMMDDHHMM
+  release:
+    types:
+      - released
+
+jobs:
+  image:
+    # Each Linux workflow triggers a run, so :latest can briefly mix the new VM
+    # of one architecture with the previous one of the other.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      TAG: ${{ github.event.inputs.tag || github.event.release.tag_name }}
+    steps:
+      - name: Checkout files
+        uses: actions/checkout@v7
+        with:
+          # A release is built with the Dockerfile of Cog, because the one of
+          # its tag may lack later fixes. Otherwise, the default.
+          ref: ${{ github.event_name == 'release' && 'Cog' || '' }}
+
+      - name: Set image and VM release
+        run: |
+          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/vm" >> "$GITHUB_ENV"
+          echo "VM_RELEASE=${TAG:-latest-build}" >> "$GITHUB_ENV"
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and test each architecture
+        run: |
+          for arch in amd64 arm64; do
+            docker buildx build --platform linux/$arch --build-arg VM_REPOSITORY="$GITHUB_REPOSITORY" --build-arg VM_RELEASE="$VM_RELEASE" --load -t opensmalltalk/vm:$arch deploy/docker
+            docker run --rm --platform linux/$arch opensmalltalk/vm:$arch -version
+          done
+
+      - name: Publish
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx build --platform linux/amd64,linux/arm64 --build-arg VM_REPOSITORY="$GITHUB_REPOSITORY" --build-arg VM_RELEASE="$VM_RELEASE" --push -t "$IMAGE:${TAG:-latest}" deploy/docker
