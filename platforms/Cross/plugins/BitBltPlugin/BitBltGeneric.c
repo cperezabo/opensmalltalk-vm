@@ -106,55 +106,43 @@ static void fastPathClearWord4(operation_t *op, uint32_t flags)
 static void fastPathClearWord8(operation_t *op, uint32_t flags)
 {
 	IGNORE(flags);
-	COPY_OP_TO_LOCALS(op, uint32_t, uint8_t);
-	uint8_t *dest = destBits + destPitch * destY + (destX &~ 3);
-	/* Stride is defined to be an integer number of words, so there's actually
-	 * 2 bits spare there - use them to hold the byte offset into first word */
-	destPitch = (destPitch >> 2) | (destX << 30);
-	if (4 > ((destPitch >> 30) + width)) {
+	COPY_OP_TO_LOCALS(op, uint32_t, uint32_t);
+	uint32_t *dest = destBits + destPitch * destY + (destX >> 2);
+	uint32_t leading_pixels = (4 - (destX & 3)) & 3;
+	uint32_t trailing_pixels = (width - leading_pixels) & 3;
+	uint32_t trail_mask;
+	uint32_t lead_mask;
+	if( destMSB ) {
+		lead_mask = ~(0xFFFFFFFFU >> ((destX & 3) * 8));
+		trail_mask = 0xFFFFFFFFU >> (trailing_pixels*8);
+	} else {
+		lead_mask = ~(0xFFFFFFFFU << ((destX & 3) * 8));
+		trail_mask = 0xFFFFFFFFU << (trailing_pixels*8);
+	}
+	if (((destX & 3) + width) < 4) { /* copy does not span a whole 32-bit word */
 		do {
-			/* Lowest address offset at which to write */
-			uint32_t offset = 4 - (destPitch >> 30);
-			uint32_t old_x;
-			uint32_t x = width;
-			while (old_x = x, x--, old_x >= 1) {
-				dest[--offset] = 0;
-			}
-			dest += destPitch << 2;
+			dest[0] &= trail_mask | lead_mask;
+			dest += destPitch;
 		} while (--height > 0);
 	} else {
 		/* Don't bother rounding up, we won't increment dest for trailing word if any */
-		destPitch -= ((destPitch >> 30) + width) >> 2;
+		destPitch -= ((destX & 3) + width) >> 2;
 		do {
-			uint32_t x = width;
-			if (destPitch >> 30) {
-				uint32_t leading_pixels = 4 - (destPitch >> 30);
-				if (leading_pixels >= 2) {
-					((uint16_t *)dest)[0] = 0;
-				}
-				if (leading_pixels > 2)
-					((uint8_t *)dest)[2] = 0;
-				if (leading_pixels < 2)
-					((uint8_t *)dest)[0] = 0;
-				dest += 4;
-				x -= leading_pixels;
+			uint32_t w = width;
+			if (leading_pixels) {
+				*dest &= lead_mask;
+				dest += 1;
+				w -= leading_pixels;
 			}
-			uint32_t old_x;
-			while (old_x = x, x -= 32/8, old_x >= 32/8) {
-				*(uint32_t *)dest = 0;
-				dest += 4;
+			while (w >= 4) {
+				*dest = 0;
+				dest += 1;
+				w -= 4;
 			}
-			uint32_t trailing_pixels = x & 3;
 			if (trailing_pixels) {
-				if (trailing_pixels > 2u) {
-					((uint8_t *)dest)[1] = 0;
-				}
-				if (trailing_pixels >= 2u)
-					((uint16_t *)dest)[1] = 0;
-				if (trailing_pixels < 2u)
-					((uint8_t *)dest)[3] = 0;
+				*dest &= trail_mask;
 			}
-			dest += destPitch << 2;
+			dest += destPitch;
 		} while (--height > 0);
 	}
 }
@@ -665,7 +653,7 @@ static void fastPathNoOp(operation_t *op, uint32_t flags)
 
 static fast_path_t fastPaths[] = {
 		{ fastPathClearWord4,            CR_clearWord,       STD_FLAGS_NO_SOURCE(4,NO) },
-		{ fastPathClearWord8,            CR_clearWord,       STD_FLAGS_NO_SOURCE(8,NO) },
+		{ fastPathClearWord8,            CR_clearWord,       STD_FLAGS_NO_SOURCE(8,NO) & ~ONLY_DEST_BIG_ENDIAN },
 		{ fastPathClearWord32,           CR_clearWord,       STD_FLAGS_NO_SOURCE(32,NO) },
 		{ fastPathSourceWord0_32_scalar, CR_sourceWord,      STD_FLAGS_NO_SOURCE(32,SCALAR) },
 
