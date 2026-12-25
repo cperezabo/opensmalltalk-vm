@@ -5,6 +5,7 @@
 
 VMSRCDIR:= ../../../src/spur64.stack
 SOURCEFILE:=SqueakV60.sources
+COGDEFS=-DDoNotAssertMonotonicUTCClock=1
 
 # Now include the Makefile proper, which is common to all Mac OS builds.
 #

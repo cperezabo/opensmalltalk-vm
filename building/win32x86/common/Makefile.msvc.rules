@@ -7,7 +7,7 @@
 #############################################################################
 
 #ifdef Clang32
-include ../common/Makefile.msvc.clang12.rules
+include ../common/Makefile.msvc.clang.rules
 #else ifdef MSVC
 #include ../common/Makefile.msvc.msvc.rules
 #else ifdef Clang

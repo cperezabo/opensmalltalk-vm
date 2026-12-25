@@ -12,40 +12,40 @@
 
 $(info OBJDIR is $(OBJDIR))
 
-#############################################################################
-# Rules for automated builds
-#
-
 # Not interested in recording system header dependencies.
 ifeq ($(findstring /vm,$(OBJDIR)),/vm)
-DEPFLAGS:= -MMD -MT '$$(BUILD)/vm/$(*F).o' -MF deps/$(*F).d
+DEPFLAGS = -MMD -MT '$$(BUILD)/vm/$(*F).o' -MF deps/$(*F).d
 else
-DEPFLAGS:= -MMD -MT '$$(BUILD)/$(LIBNAME)/$(*F).o' -MF deps/$(*F).d
+DEPFLAGS = -MMD -MT '$$(BUILD)/$(LIBNAME)/$(*F).o' -MF deps/$(*F).d
 endif
 ALLCFLAGS = $(DEPFLAGS) $(CFLAGS) $(INCLUDES) $(DEFS)
 ALLCXXFLAGS = $(DEPFLAGS) $(CXXFLAGS) $(INCLUDES) $(DEFS)
 
+#############################################################################
+# Rules for automated builds
+#
+
 .c.o:
-	$(CC) -o $(OBJDIR)/$@ $(ALLFLAGS) -c $<
+	$(CC) -o $(OBJDIR)/$@ $(ALLCFLAGS) -c $<
 
 $(OBJDIR)/%.o: %.c
-	$(CC) -o $@ $(ALLFLAGS) -c $<
+	$(CC) -o $@ $(ALLCFLAGS) -c $<
 
 .cpp.o:
-	$(CC) -o $(OBJDIR)/$@ -fcxx-exceptions $(ALLFLAGS) -c $<
+	$(CC) -o $(OBJDIR)/$@ -fcxx-exceptions $(ALLCFLAGS) -c $<
 
 # This is causing the plugin directory to be repeated in the -F
 #$(OBJDIR)/%.o: %.cpp
-#	$(CC) -o $(OBJDIR)/$@ $(ALLFLAGS) -c $<
+#	$(CC) -o $(OBJDIR)/$@ $(ALLCXXFLAGS) -c $<
 
 $(OBJDIR)/%.o: %.cpp
-	$(CC) -o $@ $(ALLFLAGS) -c $<
+	$(CC) -o $@ $(ALLCXXFLAGS) -c $<
 
 .rc.res:
 	$(RC) $(RCFLAGS) /fo $@ $<
 
 .c.dep:
-	$(CC) -M -o $(notdir $@) $(ALLFLAGS) -c $<
+	$(CC) -M -o $(notdir $@) $(ALLCFLAGS) -c $<
 
 deps/%.d: ;
 
