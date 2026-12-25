@@ -111,17 +111,14 @@ static void fastPathClearWord8(operation_t *op, uint32_t flags)
 	/* Stride is defined to be an integer number of words, so there's actually
 	 * 2 bits spare there - use them to hold the byte offset into first word */
 	destPitch = (destPitch >> 2) | (destX << 30);
-	if (4 - (signed)((destPitch >> 30) + width) > 0) {
+	if (4 > ((destPitch >> 30) + width)) {
 		do {
 			/* Lowest address offset at which to write */
 			uint32_t offset = 4 - (destPitch >> 30);
-			uint32_t data = 0;
-			data >>= (destPitch >> 30) * 8;
 			uint32_t old_x;
 			uint32_t x = width;
 			while (old_x = x, x--, old_x >= 1) {
-				dest[--offset] = data;
-				data >>= 8;
+				dest[--offset] = 0;
 			}
 			dest += destPitch << 2;
 		} while (--height > 0);
@@ -130,17 +127,15 @@ static void fastPathClearWord8(operation_t *op, uint32_t flags)
 		destPitch -= ((destPitch >> 30) + width) >> 2;
 		do {
 			uint32_t x = width;
-			uint32_t data = 0;
 			if (destPitch >> 30) {
 				uint32_t leading_pixels = 4 - (destPitch >> 30);
 				if (leading_pixels >= 2) {
-					((uint16_t *)dest)[0] = data;
-					data >>= 16;
+					((uint16_t *)dest)[0] = 0;
 				}
 				if (leading_pixels > 2)
-					((uint8_t *)dest)[2] = data;
+					((uint8_t *)dest)[2] = 0;
 				if (leading_pixels < 2)
-					((uint8_t *)dest)[0] = data;
+					((uint8_t *)dest)[0] = 0;
 				dest += 4;
 				x -= leading_pixels;
 			}
@@ -151,16 +146,13 @@ static void fastPathClearWord8(operation_t *op, uint32_t flags)
 			}
 			uint32_t trailing_pixels = x & 3;
 			if (trailing_pixels) {
-				uint32_t data = 0;
-				data >>= trailing_pixels * 8;
 				if (trailing_pixels > 2u) {
-					((uint8_t *)dest)[1] = data;
-					data >>= 8;
+					((uint8_t *)dest)[1] = 0;
 				}
 				if (trailing_pixels >= 2u)
-					((uint16_t *)dest)[1] = data;
+					((uint16_t *)dest)[1] = 0;
 				if (trailing_pixels < 2u)
-					((uint8_t *)dest)[3] = data;
+					((uint8_t *)dest)[3] = 0;
 			}
 			dest += destPitch << 2;
 		} while (--height > 0);
